@@ -1,6 +1,7 @@
 ﻿package com.faisal.videograbber
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,7 +18,10 @@ import android.view.ViewGroup
 import android.webkit.*
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class VideoItem(
     val url: String,
@@ -28,15 +32,17 @@ data class VideoItem(
     var progress: Int = 0,
     var statusText: String = "Ready to download",
     var isDownloading: Boolean = false,
-    var isCompleted: Boolean = false,
-    var localUri: Uri? = null
+    var isCompleted: Boolean = false
 )
 
 class MainActivity : AppCompatActivity() {
 
+    private val currentVersion = "1.2.0"
+
     private lateinit var urlInput: EditText
     private lateinit var pasteButton: Button
     private lateinit var goButton: Button
+    private lateinit var updateButton: Button
     private lateinit var pageProgressBar: ProgressBar
     private lateinit var webView: WebView
     private lateinit var detectedTitle: TextView
@@ -48,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var allowedHost: String? = null
     private var currentPageUrl: String = ""
+    private var currentPageTitle: String = ""
 
     private val blockedAdKeywords = listOf(
         "asiaso.org", "shonabagh", "doubleclick", "googlesyndication",
@@ -71,6 +78,7 @@ class MainActivity : AppCompatActivity() {
         urlInput = findViewById(R.id.urlInput)
         pasteButton = findViewById(R.id.pasteButton)
         goButton = findViewById(R.id.goButton)
+        updateButton = findViewById(R.id.updateButton)
         pageProgressBar = findViewById(R.id.pageProgressBar)
         webView = findViewById(R.id.webView)
         detectedTitle = findViewById(R.id.detectedTitle)
@@ -92,6 +100,13 @@ class MainActivity : AppCompatActivity() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 pageProgressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
                 pageProgressBar.progress = newProgress
+            }
+
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                super.onReceivedTitle(view, title)
+                if (!title.isNullOrBlank()) {
+                    currentPageTitle = title.trim()
+                }
             }
         }
 
@@ -157,11 +172,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 allowedHost = Uri.parse(url).host?.lowercase()
                 currentPageUrl = url
+                currentPageTitle = ""
                 videoItems.clear()
                 adapter.notifyDataSetChanged()
                 updateTitle()
                 webView.loadUrl(url)
             }
+        }
+
+        updateButton.setOnClickListener {
+            checkForUpdates()
         }
 
         clearButton.setOnClickListener {
@@ -185,6 +205,52 @@ class MainActivity : AppCompatActivity() {
         } else {
             super.onBackPressed()
         }
+    }
+
+    private fun checkForUpdates() {
+        Toast.makeText(this, "Checking for updates (v$currentVersion)...", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val apiUrl = URL("https://api.github.com/repos/faisalhosen2000d-afk/VideoGrabber/releases/latest")
+                val conn = apiUrl.openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+
+                val code = conn.responseCode
+                if (code == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    val latestTag = json.optString("tag_name", "").removePrefix("v")
+                    val htmlUrl = json.optString("html_url", "https://github.com/faisalhosen2000d-afk/VideoGrabber/releases")
+
+                    runOnUiThread {
+                        if (latestTag.isNotEmpty() && latestTag != currentVersion) {
+                            AlertDialog.Builder(this)
+                                .setTitle("Update Available (v$latestTag)")
+                                .setMessage("Current version: v$currentVersion\nNew version: v$latestTag\n\nDownload from GitHub Releases?")
+                                .setPositiveButton("Update Now") { _, _ ->
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                                }
+                                .setNegativeButton("Later", null)
+                                .show()
+                        } else {
+                            Toast.makeText(this, "You are on the latest version (v$currentVersion)", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    runOnUiThread {
+                        Toast.makeText(this, "No release published yet (v$currentVersion)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                conn.disconnect()
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Update check failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
     }
 
     private fun runAutoDetectScript() {
@@ -216,9 +282,10 @@ class MainActivity : AppCompatActivity() {
         val cleanKey = url.substringBefore("&range=").substringBefore("?range=")
         if (videoItems.none { it.url.startsWith(cleanKey) }) {
             val type = if (url.contains("m3u8")) "HLS/m3u8" else "MP4/Stream"
+            val baseName = if (currentPageTitle.isNotBlank()) currentPageTitle else "Video ${videoItems.size + 1}"
             val item = VideoItem(
                 url = url,
-                title = "Video ${videoItems.size + 1}",
+                title = baseName,
                 type = type,
                 pageReferer = currentPageUrl,
                 statusText = "$type • Ready to download"
@@ -277,12 +344,10 @@ class MainActivity : AppCompatActivity() {
                     val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                     val dlIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
                     val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                    val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
 
                     val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
                     val downloaded = if (dlIdx >= 0) cursor.getLong(dlIdx) else 0L
                     val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
-
                     val dlMb = String.format("%.1f", downloaded / (1024.0 * 1024.0))
 
                     when (status) {
@@ -302,10 +367,6 @@ class MainActivity : AppCompatActivity() {
                             item.isCompleted = true
                             item.progress = 100
                             item.statusText = "Completed ($dlMb MB) • Saved in Downloads"
-                            if (uriIdx >= 0) {
-                                val u = cursor.getString(uriIdx)
-                                if (!u.isNullOrEmpty()) item.localUri = Uri.parse(u)
-                            }
                             changed = true
                         }
                         DownloadManager.STATUS_FAILED -> {
@@ -323,15 +384,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openVideo(item: VideoItem) {
-        val uri = item.localUri ?: return
         try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "video/*")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val contentUri = dm.getUriForDownloadedFile(item.downloadId)
+            if (contentUri != null) {
+                val mime = dm.getMimeTypeForDownloadedFile(item.downloadId) ?: "video/mp4"
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(contentUri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(Intent.createChooser(intent, "Play video with"))
+            } else {
+                Toast.makeText(this, "File not found in Downloads", Toast.LENGTH_SHORT).show()
             }
-            startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "Saved in Downloads folder", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Cannot open video: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -357,21 +425,21 @@ class MainActivity : AppCompatActivity() {
                 item.isCompleted -> {
                     btn.text = "Play"
                     btn.isEnabled = true
-                    btn.setBackgroundColor(android.graphics.Color.parseColor("#2563EB"))
+                    btn.setBackgroundResource(R.drawable.bg_btn_blue)
                     progressBar.visibility = View.GONE
                     btn.setOnClickListener { openVideo(item) }
                 }
                 item.isDownloading -> {
                     btn.text = "${item.progress}%"
                     btn.isEnabled = false
-                    btn.setBackgroundColor(android.graphics.Color.parseColor("#475569"))
+                    btn.setBackgroundResource(R.drawable.bg_btn_slate)
                     progressBar.visibility = View.VISIBLE
                     progressBar.progress = item.progress
                 }
                 else -> {
                     btn.text = "Download"
                     btn.isEnabled = true
-                    btn.setBackgroundColor(android.graphics.Color.parseColor("#10B981"))
+                    btn.setBackgroundResource(R.drawable.bg_btn_green)
                     progressBar.visibility = View.GONE
                     btn.setOnClickListener { startDownload(item) }
                 }

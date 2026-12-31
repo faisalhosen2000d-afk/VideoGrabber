@@ -6,23 +6,42 @@
     android:background="#0F172A"
     android:padding="12dp">
 
-    <!-- Header -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="VideoGrabber Pro"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:textColor="#F8FAFC"
-        android:paddingBottom="8dp" />
-
-    <!-- URL Bar -->
+    <!-- Header with Update Checker -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="#1E293B"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="VideoGrabber Pro"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="#F8FAFC" />
+
+        <Button
+            android:id="@+id/updateButton"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:text="Update"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:textColor="#38BDF8"
+            android:background="@drawable/bg_btn_slate"
+            android:paddingHorizontal="12dp" />
+    </LinearLayout>
+
+    <!-- Rounded URL Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_input"
         android:padding="6dp">
 
         <EditText
@@ -42,21 +61,25 @@
         <Button
             android:id="@+id/pasteButton"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="36dp"
             android:text="Paste"
             android:textSize="12sp"
+            android:textAllCaps="false"
             android:textColor="#E2E8F0"
-            android:backgroundTint="#334155"
-            android:layout_marginEnd="6dp" />
+            android:background="@drawable/bg_btn_slate"
+            android:layout_marginEnd="6dp"
+            android:paddingHorizontal="10dp" />
 
         <Button
             android:id="@+id/goButton"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="36dp"
             android:text="Go"
             android:textSize="12sp"
+            android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#2563EB" />
+            android:background="@drawable/bg_btn_blue"
+            android:paddingHorizontal="14dp" />
     </LinearLayout>
 
     <!-- WebView Loading Bar -->
@@ -77,9 +100,9 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1.15"
-        android:layout_marginTop="6dp" />
+        android:layout_marginTop="8dp" />
 
-    <!-- Detected Videos Section Header -->
+    <!-- Detected Videos Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
